@@ -65,7 +65,7 @@ function aiPromptReady(v, ex) {
   return checks.every((c) => c === true || c === false);
 }
 
-function ExitConfirmModal({ open, onStay, onLeave, current, total }) {
+function ExitConfirmModal({ open, onStay, onLeave, current, total, demo = false }) {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
@@ -92,14 +92,18 @@ function ExitConfirmModal({ open, onStay, onLeave, current, total }) {
             Leave &amp; save
           </button>
         </div>
-        <p className="mt-2 text-center font-codingo-sans text-[11px] font-medium text-pencil-gray">Progress saved locally — syncs when you return.</p>
+        <p className="mt-2 text-center font-codingo-sans text-[11px] font-medium text-pencil-gray">{demo ? "Progress saved on this device only — create a free account to keep XP and streaks." : "Progress saved locally — syncs when you return."}</p>
       </div>
     </div>
   );
 }
 
-export function LessonRunner({ lesson, exercises, nextLesson }) {
+export function LessonRunner({ lesson, exercises, nextLesson, demo = false }) {
   const router = useRouter();
+  // Demo runs unauthenticated: leaving goes to the landing page, completion
+  // skips the authed progress save, and the AI helper (account/budget-bound)
+  // is hidden. Everything else — checks, drafts, code running — is shared.
+  const exitPath = demo ? "/" : "/app/learn";
   const save = useProgressStore((s) => s.save);
   const storeUserId = useProgressStore((s) => s.userId);
   const [idx, setIdx] = useState(0);
@@ -385,7 +389,9 @@ export function LessonRunner({ lesson, exercises, nextLesson }) {
       for (const ex of exercises) if (checked[ex._id] === true) correctCount++;
       if (correctCount === 0 && score > 0) correctCount = Math.round((score / 100) * total);
       try {
-        const res = await save({
+        const res = demo
+          ? null
+          : await save({
           lessonId: lesson._id,
           score,
           completed: true,
@@ -432,12 +438,12 @@ export function LessonRunner({ lesson, exercises, nextLesson }) {
 
   const handleExitRequest = () => {
     if (done) {
-      router.push("/app/learn");
+      router.push(exitPath);
       return;
     }
     const hasAnyProgress = idx > 0 || Object.keys(answers).length > 0;
     if (!hasAnyProgress) {
-      router.push("/app/learn");
+      router.push(exitPath);
       return;
     }
     setShowExitModal(true);
@@ -461,7 +467,7 @@ export function LessonRunner({ lesson, exercises, nextLesson }) {
       });
       window.dispatchEvent(new Event("codingo:draft-update"));
     } catch {}
-    router.push("/app/learn");
+    router.push(exitPath);
   };
 
   if (done) {
@@ -488,11 +494,13 @@ export function LessonRunner({ lesson, exercises, nextLesson }) {
           </div>
         ) : null}
 
-        <div className="grid w-full max-w-[480px] grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className={demo ? "grid w-full max-w-[480px] grid-cols-1 gap-3" : "grid w-full max-w-[480px] grid-cols-2 gap-3 sm:grid-cols-3"}>
           <div className="rounded-[12px] border-2 border-faded-gray bg-paper-white px-4 py-3">
             <p className="font-codingo-sans text-[11px] font-bold uppercase tracking-[0.04em] text-pencil-gray">XP</p>
             <p className="mt-1 font-codingo-sans text-[22px] font-black leading-none text-eager-green">+{xp}</p>
           </div>
+          {!demo ? (
+            <>
           <div className="rounded-[12px] border-2 border-faded-gray bg-paper-white px-4 py-3">
             <p className="font-codingo-sans text-[11px] font-bold uppercase tracking-[0.04em] text-pencil-gray">Streak</p>
             <p className="mt-1 flex items-center justify-center gap-1 font-codingo-sans text-[22px] font-black leading-none text-charcoal">
@@ -504,6 +512,8 @@ export function LessonRunner({ lesson, exercises, nextLesson }) {
             <p className="font-codingo-sans text-[11px] font-bold uppercase tracking-[0.04em] text-pencil-gray">Level</p>
             <p className="mt-1 font-codingo-sans text-[22px] font-black leading-none text-spark-blue">Lv {xpResult?.user?.level ?? "—"}</p>
           </div>
+            </>
+          ) : null}
         </div>
 
         {levelUp ? (
@@ -526,30 +536,53 @@ export function LessonRunner({ lesson, exercises, nextLesson }) {
           </div>
         ) : null}
 
+        {demo ? (
+          <div className="flex w-full max-w-[480px] flex-col gap-3 sm:flex-row">
+            <Button variant="primary" className="flex-1" href="/signup">
+              Create free account
+            </Button>
+            <Button
+              variant="outline"
+              className="flex-1 bg-paper-white"
+              onClick={() => {
+                setIdx(0);
+                setAnswers({});
+                setChecked({});
+                setFirstTryCorrect({});
+                setXpResult(null);
+                setCelebrate(false);
+                setDone(false);
+              }}
+            >
+              Replay demo
+            </Button>
+          </div>
+        ) : (
         <div className="flex w-full max-w-[480px] flex-col gap-3 sm:flex-row">
           {nextLesson ? (
             <Button variant="primary" className="min-w-0 flex-1 truncate" href={`/app/learn/${nextLesson.id}`} title={`Next: ${nextLesson.title}`}>
               Next: {nextLesson.title}
             </Button>
           ) : (
-            <Button variant="primary" className="flex-1" onClick={() => router.push("/app/learn")}>
+            <Button variant="primary" className="flex-1" onClick={() => router.push(exitPath)}>
               Back to path
             </Button>
           )}
-          <Button variant="outline" className="flex-1 bg-paper-white" onClick={() => router.push("/app/learn")}>
+          <Button variant="outline" className="flex-1 bg-paper-white" onClick={() => router.push(exitPath)}>
             {nextLesson ? "Path" : "Back to path"}
           </Button>
           <Button variant="outline" className="flex-1 bg-paper-white" onClick={() => router.push("/app")}>
             Dashboard
           </Button>
         </div>
+        )}
       </div>
     );
   }
 
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6">
-      <ExitConfirmModal open={showExitModal} onStay={handleStay} onLeave={handleLeaveConfirm} current={idx + 1} total={total} />
+      <ExitConfirmModal open={showExitModal} onStay={handleStay} onLeave={handleLeaveConfirm} current={idx + 1} total={total} demo={demo} />
 
       <div className="flex items-center gap-2 sm:gap-3">
         <div className="flex-1">
@@ -630,9 +663,11 @@ export function LessonRunner({ lesson, exercises, nextLesson }) {
         <div className="mt-4">
           <HintPanel hints={current.hints} exercise={current} />
         </div>
-        <div className="mt-3">
-          <AiHelper lesson={lesson} exercise={current} value={answers[current._id]} />
-        </div>
+        {!demo ? (
+          <div className="mt-3">
+            <AiHelper lesson={lesson} exercise={current} value={answers[current._id]} />
+          </div>
+        ) : null}
       </div>
 
       <div className="flex gap-3">
